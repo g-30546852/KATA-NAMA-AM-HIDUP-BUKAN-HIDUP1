@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Jom Kenal Kata Nama Am!</title>
+    
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
+
+    <style>
+        :root {
+            --primary: #FF6B6B;
+            --secondary: #4ECDC4;
+            --accent: #FFE66D;
+            --white: #ffffff;
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            font-family: 'Comic Sans MS', 'Chalkboard SE', sans-serif;
+            background: linear-gradient(135deg, #f6d365 0%, #fda085 100%);
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            overflow: hidden;
+            color: #2d3436;
+        }
+
+        /* --- UI Panels --- */
+        #header {
+            text-align: center;
+            padding: 10px;
+            background: rgba(255, 255, 255, 0.9);
+            width: 100%;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+            z-index: 10;
+        }
+
+        h1 { margin: 5px 0; color: #d63031; font-size: 2.5rem; text-shadow: 2px 2px #fff; }
+        h2 { margin: 0; font-size: 1.2rem; color: #0984e3; }
+
+        #main-stage {
+            flex: 1;
+            display: flex;
+            width: 95%;
+            justify-content: space-around;
+            align-items: center;
+            gap: 20px;
+            padding: 20px;
+        }
+
+        /* --- Question Card --- */
+        .card-frame {
+            background: var(--white);
+            border: 15px solid var(--accent);
+            border-radius: 40px;
+            width: 450px;
+            height: 450px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 20px 0 #e1b12c;
+            position: relative;
+        }
+
+        #question-img {
+            width: 85%;
+            height: 70%;
+            object-fit: contain;
+            border-radius: 20px;
+        }
+
+        .question-text {
+            font-size: 2rem;
+            font-weight: bold;
+            margin-top: 15px;
+            color: #2d3436;
+        }
+
+        /* --- Side Indicators --- */
+        .answer-panel {
+            width: 220px;
+            padding: 20px;
+            border-radius: 30px;
+            text-align: center;
+            font-weight: bold;
+            font-size: 1.5rem;
+            border: 8px solid transparent;
+            transition: all 0.3s;
+            background: rgba(255, 255, 255, 0.7);
+        }
+        
+        .panel-left { border-color: #ff7675; }
+        .panel-right { border-color: #55efc4; }
+
+        .active-hand {
+            transform: scale(1.1);
+            background: var(--white);
+            box-shadow: 0 0 30px rgba(255,255,255,0.8);
+            border-style: solid;
+        }
+
+        /* --- Camera Preview --- */
+        #cam-container {
+            position: absolute;
+            bottom: 20px;
+            right: 20px;
+            width: 200px;
+            height: 150px;
+            border-radius: 20px;
+            border: 5px solid white;
+            overflow: hidden;
+            background: #000;
+            transform: scaleX(-1); /* Mirror view */
+        }
+
+        /* --- Overlays --- */
+        #overlay, #start-screen, #result-screen {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.85);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 100;
+            color: white;
+            text-align: center;
+        }
+
+        .btn {
+            background: var(--accent);
+            border: none;
+            padding: 20px 50px;
+            font-size: 2rem;
+            border-radius: 50px;
+            cursor: pointer;
+            font-family: inherit;
+            font-weight: bold;
+            margin-top: 20px;
+            box-shadow: 0 8px 0 #c9b037;
+        }
+
+        .btn:active { transform: translateY(4px); box-shadow: 0 4px 0 #c9b037; }
+
+        #feedback {
+            font-size: 5rem;
+            font-weight: bold;
+            display: none;
+            animation: pop 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+
+        @keyframes pop {
+            0% { transform: scale(0); }
+            100% { transform: scale(1); }
+        }
+
+        .progress-container {
+            width: 300px;
+            height: 20px;
+            background: #eee;
+            border-radius: 10px;
+            margin: 10px;
+            overflow: hidden;
+        }
+        #progress-bar { height: 100%; width: 0%; background: var(--secondary); transition: 0.3s; }
+    </style>
+</head>
+<body>
+
+    <div id="start-screen">
+        <h1>Jom Kenal Kata Nama Am! 🐱</h1>
+        <p style="font-size: 1.5rem; max-width: 600px;">
+            Sila benarkan kamera. <br><br>
+            ✋ Angkat <b>TANGAN KANAN</b> = YA (Benda Hidup)<br>
+            ✋ Angkat <b>TANGAN KIRI</b> = TIDAK (Bukan Hidup)
+        </p>
+        <button class="btn" onclick="startGame()">MULA SEKARANG!</button>
+    </div>
+
+    <div id="overlay" style="display:none;">
+        <div id="feedback"></div>
+    </div>
+
+    <div id="result-screen" style="display:none;">
+        <h1 id="final-status">TAMAT! 🎉</h1>
+        <p id="final-score" style="font-size: 3rem;"></p>
+        <button class="btn" onclick="location.reload()">MAIN LAGI</button>
+    </div>
+
+    <div id="header">
+        <h1>Jom Kenal Kata Nama Am!</h1>
+        <div style="display:flex; justify-content:center; align-items:center; gap:20px;">
+            <div class="progress-container"><div id="progress-bar"></div></div>
+            <span id="score-text" style="font-weight:bold; font-size:1.2rem;">Markah: 0</span>
+        </div>
+    </div>
+
+    <div id="main-stage">
+        <div id="panel-left" class="answer-panel panel-left">
+            <span style="font-size: 4rem;">❌</span><br>
+            TANGAN KIRI<br>
+            <span style="color:#c0392b">Bukan Hidup</span>
+        </div>
+
+        <div class="card-frame">
+            <img id="question-img" src="" alt="Soalan">
+            <div class="question-text">Adakah ini benda hidup?</div>
+        </div>
+
+        <div id="panel-right" class="answer-panel panel-right">
+            <span style="font-size: 4rem;">✅</span><br>
+            TANGAN KANAN<br>
+            <span style="color:#27ae60">Benda Hidup</span>
+        </div>
+    </div>
+
+    <div id="cam-container">
+        <video id="input_video" style="display:none;"></video>
+        <canvas id="output_canvas" style="width:100%; height:100%;"></canvas>
+    </div>
+
+    <script>
+        // --- 1. Question Bank (Easy to edit for teachers) ---
+        const quizData = [
+            { name: "Kucing", isLiving: true, img: "https://images.unsplash.com/photo-1514888286974-6c03e2ca1dba?w=800" },
+            { name: "Pokok", isLiving: true, img: "https://images.unsplash.com/photo-1501004318641-b39e6451bec6?w=800" },
+            { name: "Kerusi", isLiving: false, img: "https://images.unsplash.com/photo-1503602642458-232111445657?w=800" },
+            { name: "Kereta", isLiving: false, img: "https://images.unsplash.com/photo-1494976388531-d1058494cdd8?w=800" },
+            { name: "Burung", isLiving: true, img: "https://images.unsplash.com/photo-1444464666168-49d633b86797?w=800" }
+        ];
+
+        let currentIdx = 0;
+        let score = 0;
+        let isLock = false;
+        let holdTimer = 0;
+        const HOLD_THRESHOLD = 15; // Approx 0.3-0.5 seconds based on frame rate
+
+        const videoElement = document.getElementById('input_video');
+        const canvasElement = document.getElementById('output_canvas');
+        const canvasCtx = canvasElement.getContext('2d');
+
+        // --- 2. Simple Web Audio ---
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        function playSound(freq, type) {
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = type;
+            osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.5);
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start();
+            osc.stop(audioCtx.currentTime + 0.5);
+        }
+
+        // --- 3. Hand Tracking Logic ---
+        const hands = new Hands({
+            locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
+        });
+
+        hands.setOptions({
+            maxNumHands: 1,
+            modelComplexity: 1,
+            minDetectionConfidence: 0.7,
+            minTrackingConfidence: 0.7
+        });
+
+        hands.onResults(results => {
+            canvasCtx.save();
+            canvasCtx.clearRect(0, 0, canvasElement.width, canvasElement.height);
+            canvasCtx.drawImage(results.image, 0, 0, canvasElement.width, canvasElement.height);
+            
+            if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+                const landmarks = results.multiHandLandmarks[0];
+                const handedness = results.multiHandedness[0].label; // Left or Right (Labels are mirrored by MP)
+                
+                // Draw hand lines for visual feedback
+                drawConnectors(canvasCtx, landmarks, HAND_CONNECTIONS, {color: '#00FF00', lineWidth: 5});
+
+                if (!isLock) {
+                    checkInput(landmarks, handedness);
+                }
+            } else {
+                clearHighlights();
+                holdTimer = 0;
+            }
+            canvasCtx.restore();
+        });
+
+        function checkInput(landmarks, label) {
+            const wristY = landmarks[0].y;
+            const fingerY = landmarks[8].y; // Index finger tip
+            
+            // Check if hand is raised
+            if (fingerY < wristY - 0.1) {
+                // MediaPipe 'Left' usually refers to the right side of image if mirrored
+                // We use the 'label' directly as intent
+                const chosenSide = (label === 'Left') ? 'right' : 'left';
+                highlightPanel(chosenSide);
+                
+                holdTimer++;
+                if (holdTimer > HOLD_THRESHOLD) {
+                    validateAnswer(chosenSide === 'right');
+                }
+            } else {
+                clearHighlights();
+                holdTimer = 0;
+            }
+        }
+
+        function highlightPanel(side) {
+            clearHighlights();
+            document.getElementById(`panel-${side}`).classList.add('active-hand');
+        }
+
+        function clearHighlights() {
+            document.getElementById('panel-left').classList.remove('active-hand');
+            document.getElementById('panel-right').classList.remove('active-hand');
+        }
+
+        // --- 4. Game Flow ---
+        function startGame() {
+            document.getElementById('start-screen').style.display = 'none';
+            audioCtx.resume();
+            loadQuestion();
+            const camera = new Camera(videoElement, {
+                onFrame: async () => { await hands.send({image: videoElement}); },
+                width: 640, height: 480
+            });
+            camera.start();
+        }
+
+        function loadQuestion() {
+            isLock = false;
+            holdTimer = 0;
+            const q = quizData[currentIdx];
+            document.getElementById('question-img').src = q.img;
+            document.getElementById('progress-bar').style.width = ((currentIdx)/quizData.length * 100) + "%";
+            document.getElementById('overlay').style.display = 'none';
+        }
+
+        function validateAnswer(userSelectedLiving) {
+            isLock = true;
+            const correct = quizData[currentIdx].isLiving;
+            const feedbackEl = document.getElementById('feedback');
+            const overlay = document.getElementById('overlay');
+
+            overlay.style.display = 'flex';
+            feedbackEl.style.display = 'block';
+
+            if (userSelectedLiving === correct) {
+                score += 20;
+                feedbackEl.innerHTML = "BETUL! 🌟<br><span style='font-size:2rem'>Hebat!</span>";
+                feedbackEl.style.color = "#55efc4";
+                playSound(600, 'sine');
+            } else {
+                feedbackEl.innerHTML = "CUBA LAGI! ❌<br><span style='font-size:2rem'>Sabar ya...</span>";
+                feedbackEl.style.color = "#ff7675";
+                playSound(150, 'square');
+            }
+
+            document.getElementById('score-text').innerText = "Markah: " + score;
+
+            setTimeout(() => {
+                currentIdx++;
+                if (currentIdx < quizData.length) {
+                    loadQuestion();
+                } else {
+                    showFinalResult();
+                }
+            }, 2000);
+        }
+
+        function showFinalResult() {
+            document.getElementById('result-screen').style.display = 'flex';
+            document.getElementById('final-score').innerText = score + " / 100";
+            if (score >= 80) {
+                document.getElementById('final-status').innerText = "AWESOME! PANDAI! 🏆";
+            } else {
+                document.getElementById('final-status').innerText = "BAGUS! TERUSKAN USAHA! 💪";
+            }
+        }
+    </script>
+</body>
+</html>
